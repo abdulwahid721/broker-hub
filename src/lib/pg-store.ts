@@ -672,8 +672,7 @@ export async function pgRegisterUser(input: {
     return { error: "An account with this email already exists." };
   }
   const id = `usr-${crypto.randomUUID().slice(0, 8)}`;
-  const status: AccountStatus =
-    input.role === "broker" || input.role === "employer" ? "pending" : "verified";
+  const status: AccountStatus = input.role === "admin" ? "verified" : "pending";
   const createdAt = new Date().toISOString();
   const passwordHash = hashPassword(input.password);
 
@@ -710,6 +709,9 @@ export async function pgLoginUser(
   const user = mapUserRow(rows[0]);
   if (!verifyPassword(password, user.passwordHash)) {
     return { error: "Invalid email or password." };
+  }
+  if (user.status === "pending") {
+    return { error: "Your account is pending Administrator verification. Please wait for an admin to approve your account." };
   }
   if (user.status === "suspended") {
     return { error: "This account is currently suspended." };

@@ -210,7 +210,7 @@ export async function registerUser(input: {
       organization: input.organization?.trim() || undefined,
       location: input.location.trim() || "Remote",
       bio: input.bio.trim() || "New NexusBroker member.",
-      status: input.role === "broker" || input.role === "employer" ? "pending" : "verified",
+      status: input.role === "admin" ? "verified" : "pending",
       createdAt: new Date().toISOString(),
     };
     db.users.unshift(newUser);
@@ -255,6 +255,9 @@ export async function loginUser(
   );
   if (!target || !verifyPassword(password, target.passwordHash)) {
     return { error: "Invalid email or password." };
+  }
+  if (target.status === "pending") {
+    return { error: "Your account is pending Administrator verification. Please wait for an admin to approve your account." };
   }
   if (target.status === "suspended") {
     return { error: "This account is currently suspended." };

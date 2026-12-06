@@ -1,9 +1,14 @@
 import { getBrokerSnapshot } from "@/lib/store";
-import { BrokerWorkspace } from "@/components/BrokerWorkspace";
+import { AuthPortal } from "@/components/AuthPortal";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const initialSnapshot = await getBrokerSnapshot();
-  return <BrokerWorkspace initialSnapshot={initialSnapshot} />;
+  const snapshot = await getBrokerSnapshot();
+  return (
+    <AuthPortal
+      demoUsers={snapshot.users}
+      storageBackend={snapshot.storageBackend}
+    />
+  );
 }
