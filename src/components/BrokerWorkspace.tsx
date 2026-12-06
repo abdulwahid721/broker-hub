@@ -228,6 +228,12 @@ export function BrokerWorkspace({ initialSnapshot }: BrokerWorkspaceProps) {
               <LogIn className="h-3.5 w-3.5" />
               Login / Register
             </button>
+            <a
+              href="/admin"
+              className="hidden items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 lg:inline-flex"
+            >
+              Admin Portal
+            </a>
           </div>
         </div>
       </header>
