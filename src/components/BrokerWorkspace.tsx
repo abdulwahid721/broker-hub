@@ -116,6 +116,17 @@ export function BrokerWorkspace({ initialSnapshot }: BrokerWorkspaceProps) {
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
                     Jobs & Real Estate
                   </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      snapshot.storageBackend === "neon_postgres"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {snapshot.storageBackend === "neon_postgres"
+                      ? "DB: Neon Postgres"
+                      : "DB: Local JSON"}
+                  </span>
                 </div>
                 <p className="text-xs text-slate-500">
                   Employer ↔ Broker ↔ Joiner · Owner ↔ Broker ↔ Buyer/Renter

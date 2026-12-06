@@ -4,6 +4,36 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { hashPassword, sanitizeUser, verifyPassword, type SafeUser } from "./auth";
 import { createSeedDatabase } from "./seed";
+import {
+  pgAddReview,
+  pgApplyToJob,
+  pgCreateAppointment,
+  pgCreateCandidateMatch,
+  pgCreateJobListing,
+  pgCreatePropertyInquiry,
+  pgCreatePropertyListing,
+  pgCreateTransaction,
+  pgCreateWorkerRequest,
+  pgDeleteJobListing,
+  pgDeletePropertyListing,
+  pgGetSnapshot,
+  pgLoginUser,
+  pgMarkNotificationsRead,
+  pgRegisterUser,
+  pgResetDatabase,
+  pgResetUserPassword,
+  pgSendMessage,
+  pgToggleFavoriteProperty,
+  pgUpdateApplicationStatus,
+  pgUpdateAppointmentStatus,
+  pgUpdateCandidateMatchStatus,
+  pgUpdateJobListing,
+  pgUpdatePropertyInquiryStatus,
+  pgUpdatePropertyListing,
+  pgUpdateTransactionPayment,
+  pgUpdateUserAccount,
+  pgUpsertJoinerProfile,
+} from "./pg-store";
 import type {
   AccountStatus,
   ApplicationStatus,
@@ -28,6 +58,8 @@ import type {
   VerificationStatus,
   WorkerRequest,
 } from "./types";
+
+const isNeonConfigured = () => Boolean(process.env.DATABASE_URL?.trim());
 
 const DATA_DIR = process.env.VERCEL
   ? path.join(os.tmpdir(), "broker-hub-data")
@@ -106,6 +138,7 @@ function pushNotification(
 }
 
 export interface SafeBrokerSnapshot {
+  storageBackend?: "neon_postgres" | "local_json";
   users: SafeUser[];
   joinerProfiles: JoinerProfile[];
   jobs: JobListing[];
@@ -124,17 +157,26 @@ export interface SafeBrokerSnapshot {
 
 function toSafeSnapshot(db: BrokerDatabase): SafeBrokerSnapshot {
   return {
+    storageBackend: "local_json",
     ...db,
     users: db.users.map(sanitizeUser),
   };
 }
 
 export async function getBrokerSnapshot(): Promise<SafeBrokerSnapshot> {
+  if (isNeonConfigured()) {
+    const snap = await pgGetSnapshot();
+    return { storageBackend: "neon_postgres", ...snap };
+  }
   const db = await ensureDbFile();
   return toSafeSnapshot(db);
 }
 
 export async function resetBrokerDatabase(): Promise<SafeBrokerSnapshot> {
+  if (isNeonConfigured()) {
+    const snap = await pgResetDatabase();
+    return { storageBackend: "neon_postgres", ...snap };
+  }
   return withWriteLock(async () => {
     const seeded = createSeedDatabase();
     await saveDb(seeded);
@@ -152,6 +194,7 @@ export async function registerUser(input: {
   location: string;
   bio: string;
 }): Promise<{ user?: SafeUser; error?: string }> {
+  if (isNeonConfigured()) return pgRegisterUser(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const email = input.email.trim().toLowerCase();
@@ -205,6 +248,7 @@ export async function loginUser(
   email: string,
   password: string
 ): Promise<{ user?: SafeUser; error?: string }> {
+  if (isNeonConfigured()) return pgLoginUser(email, password);
   const db = await ensureDbFile();
   const target = db.users.find(
     (u) => u.email.toLowerCase() === email.trim().toLowerCase()
@@ -222,6 +266,7 @@ export async function resetUserPassword(
   email: string,
   newPassword: string
 ): Promise<{ ok: boolean; error?: string }> {
+  if (isNeonConfigured()) return pgResetUserPassword(email, newPassword);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const target = db.users.find(
@@ -238,6 +283,7 @@ export async function updateUserAccount(
   userId: string,
   patch: Partial<Pick<UserAccount, "name" | "location" | "bio" | "phone" | "organization" | "status">>
 ): Promise<SafeUser | null> {
+  if (isNeonConfigured()) return pgUpdateUserAccount(userId, patch);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const target = db.users.find((u) => u.id === userId);
@@ -265,6 +311,7 @@ export async function updateUserAccount(
 export async function upsertJoinerProfile(
   input: Omit<JoinerProfile, "id"> & { id?: string }
 ): Promise<JoinerProfile> {
+  if (isNeonConfigured()) return pgUpsertJoinerProfile(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const existing = db.joinerProfiles.find(
@@ -292,6 +339,7 @@ export async function upsertJoinerProfile(
 export async function createJobListing(
   input: Omit<JobListing, "id" | "status" | "createdAt">
 ): Promise<JobListing> {
+  if (isNeonConfigured()) return pgCreateJobListing(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const job: JobListing = {
@@ -316,6 +364,7 @@ export async function updateJobListing(
   jobId: string,
   patch: Partial<Pick<JobListing, "title" | "status" | "salaryMin" | "salaryMax" | "location" | "description">>
 ): Promise<JobListing | null> {
+  if (isNeonConfigured()) return pgUpdateJobListing(jobId, patch);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const job = db.jobs.find((j) => j.id === jobId);
@@ -332,6 +381,7 @@ export async function updateJobListing(
 }
 
 export async function deleteJobListing(jobId: string): Promise<boolean> {
+  if (isNeonConfigured()) return pgDeleteJobListing(jobId);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const prevLen = db.jobs.length;
@@ -345,6 +395,7 @@ export async function deleteJobListing(jobId: string): Promise<boolean> {
 export async function createWorkerRequest(
   input: Omit<WorkerRequest, "id" | "status" | "createdAt">
 ): Promise<WorkerRequest> {
+  if (isNeonConfigured()) return pgCreateWorkerRequest(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const req: WorkerRequest = {
@@ -372,6 +423,7 @@ export async function applyToJob(input: {
   expectedRate: number;
   coverNote: string;
 }): Promise<JobApplication | null> {
+  if (isNeonConfigured()) return pgApplyToJob(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const job = db.jobs.find((j) => j.id === input.jobId);
@@ -405,6 +457,7 @@ export async function updateApplicationStatus(
   appId: string,
   status: ApplicationStatus
 ): Promise<JobApplication | null> {
+  if (isNeonConfigured()) return pgUpdateApplicationStatus(appId, status);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const app = db.applications.find((a) => a.id === appId);
@@ -434,6 +487,7 @@ export async function createCandidateMatch(input: {
   proposedRate: number;
   brokerNotes: string;
 }): Promise<CandidateMatch | null> {
+  if (isNeonConfigured()) return pgCreateCandidateMatch(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const wr = db.workerRequests.find((r) => r.id === input.workerRequestId);
@@ -477,6 +531,7 @@ export async function updateCandidateMatchStatus(
   matchId: string,
   status: CandidateMatchStatus
 ): Promise<{ match: CandidateMatch; transaction?: BrokerTransaction } | null> {
+  if (isNeonConfigured()) return pgUpdateCandidateMatchStatus(matchId, status);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const match = db.candidateMatches.find((m) => m.id === matchId);
@@ -536,6 +591,7 @@ export async function createPropertyListing(
     "id" | "verificationStatus" | "status" | "reportedCount" | "createdAt"
   >
 ): Promise<PropertyListing> {
+  if (isNeonConfigured()) return pgCreatePropertyListing(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const prop: PropertyListing = {
@@ -574,6 +630,7 @@ export async function updatePropertyListing(
     >
   >
 ): Promise<PropertyListing | null> {
+  if (isNeonConfigured()) return pgUpdatePropertyListing(propertyId, patch);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const prop = db.properties.find((p) => p.id === propertyId);
@@ -607,6 +664,7 @@ export async function updatePropertyListing(
 }
 
 export async function deletePropertyListing(propertyId: string): Promise<boolean> {
+  if (isNeonConfigured()) return pgDeletePropertyListing(propertyId);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const prev = db.properties.length;
@@ -621,6 +679,7 @@ export async function toggleFavoriteProperty(
   userId: string,
   propertyId: string
 ): Promise<string[]> {
+  if (isNeonConfigured()) return pgToggleFavoriteProperty(userId, propertyId);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const current = db.favorites[userId] || [];
@@ -641,6 +700,7 @@ export async function createPropertyInquiry(input: {
   offerPrice: number;
   message: string;
 }): Promise<PropertyInquiry | null> {
+  if (isNeonConfigured()) return pgCreatePropertyInquiry(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const prop = db.properties.find((p) => p.id === input.propertyId);
@@ -677,6 +737,7 @@ export async function updatePropertyInquiryStatus(
   inquiryId: string,
   status: PropertyInquiry["status"]
 ): Promise<{ inquiry: PropertyInquiry; transaction?: BrokerTransaction } | null> {
+  if (isNeonConfigured()) return pgUpdatePropertyInquiryStatus(inquiryId, status);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const inquiry = db.propertyInquiries.find((i) => i.id === inquiryId);
@@ -733,6 +794,7 @@ export async function updatePropertyInquiryStatus(
 export async function createAppointment(
   input: Omit<Appointment, "id" | "status">
 ): Promise<Appointment> {
+  if (isNeonConfigured()) return pgCreateAppointment(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const apt: Appointment = {
@@ -756,6 +818,7 @@ export async function updateAppointmentStatus(
   aptId: string,
   status: Appointment["status"]
 ): Promise<Appointment | null> {
+  if (isNeonConfigured()) return pgUpdateAppointmentStatus(aptId, status);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const apt = db.appointments.find((a) => a.id === aptId);
@@ -772,6 +835,7 @@ export async function createTransaction(
     "id" | "receiptNumber" | "commissionAmount" | "createdAt"
   >
 ): Promise<BrokerTransaction> {
+  if (isNeonConfigured()) return pgCreateTransaction(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const commissionAmount = Math.round(
@@ -798,6 +862,7 @@ export async function updateTransactionPayment(
     status?: BrokerTransaction["status"];
   }
 ): Promise<BrokerTransaction | null> {
+  if (isNeonConfigured()) return pgUpdateTransactionPayment(txId, patch);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const tx = db.transactions.find((t) => t.id === txId);
@@ -823,6 +888,7 @@ export async function updateTransactionPayment(
 export async function sendMessage(
   input: Omit<ChatMessage, "id" | "createdAt">
 ): Promise<ChatMessage> {
+  if (isNeonConfigured()) return pgSendMessage(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const msg: ChatMessage = {
@@ -837,6 +903,7 @@ export async function sendMessage(
 }
 
 export async function markNotificationsRead(role?: UserRole): Promise<SystemNotification[]> {
+  if (isNeonConfigured()) return pgMarkNotificationsRead(role);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     db.notifications = db.notifications.map((n) => {
@@ -853,6 +920,7 @@ export async function markNotificationsRead(role?: UserRole): Promise<SystemNoti
 export async function addReview(
   input: Omit<ReviewRecord, "id" | "createdAt">
 ): Promise<ReviewRecord> {
+  if (isNeonConfigured()) return pgAddReview(input);
   return withWriteLock(async () => {
     const db = await ensureDbFile();
     const review: ReviewRecord = {
