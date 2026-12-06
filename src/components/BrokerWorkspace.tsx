@@ -7,6 +7,7 @@ import {
   Briefcase,
   Building2,
   Handshake,
+  LayoutDashboard,
   LogIn,
   ShieldCheck,
   UserCircle2,
@@ -19,12 +20,18 @@ import { AuthModal } from "./AuthModal";
 import { JobsHub } from "./JobsHub";
 import { PropertiesHub } from "./PropertiesHub";
 import { OperationsHub } from "./OperationsHub";
+import { RoleDashboard } from "./RoleDashboard";
 
 interface BrokerWorkspaceProps {
   initialSnapshot: SafeBrokerSnapshot;
 }
 
-type PrimaryTab = "jobs" | "properties" | "broker_desk" | "admin_reports";
+type PrimaryTab =
+  | "dashboard"
+  | "jobs"
+  | "properties"
+  | "broker_desk"
+  | "admin_reports";
 
 export function BrokerWorkspace({ initialSnapshot }: BrokerWorkspaceProps) {
   const [snapshot, setSnapshot] = useState<SafeBrokerSnapshot>(initialSnapshot);
@@ -32,7 +39,7 @@ export function BrokerWorkspace({ initialSnapshot }: BrokerWorkspaceProps) {
     initialSnapshot.users.find((u) => u.role === "broker") ||
       initialSnapshot.users[0]
   );
-  const [activeTab, setActiveTab] = useState<PrimaryTab>("jobs");
+  const [activeTab, setActiveTab] = useState<PrimaryTab>("dashboard");
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
@@ -67,15 +74,7 @@ export function BrokerWorkspace({ initialSnapshot }: BrokerWorkspaceProps) {
     const match =
       snapshot.users.find((u) => u.role === role) || snapshot.users[0];
     setCurrentUser(match);
-    if (role === "owner" || role === "buyer" || role === "verifier") {
-      setActiveTab("properties");
-    } else if (role === "employer" || role === "joiner") {
-      setActiveTab("jobs");
-    } else if (role === "broker") {
-      setActiveTab("broker_desk");
-    } else if (role === "admin") {
-      setActiveTab("admin_reports");
-    }
+    setActiveTab("dashboard");
   }
 
   const relevantNotifications = useMemo(() => {
@@ -272,6 +271,18 @@ export function BrokerWorkspace({ initialSnapshot }: BrokerWorkspaceProps) {
           <nav className="flex flex-wrap gap-1.5">
             <button
               type="button"
+              onClick={() => setActiveTab("dashboard")}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                activeTab === "dashboard"
+                  ? "bg-slate-900 text-white"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              }`}
+            >
+              <LayoutDashboard className="h-3.5 w-3.5" />
+              My Dashboard
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab("jobs")}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                 activeTab === "jobs"
@@ -320,6 +331,15 @@ export function BrokerWorkspace({ initialSnapshot }: BrokerWorkspaceProps) {
             </button>
           </nav>
         </section>
+
+        {activeTab === "dashboard" && (
+          <RoleDashboard
+            snapshot={snapshot}
+            currentUser={currentUser}
+            onNavigate={setActiveTab}
+            onRefresh={refreshSnapshot}
+          />
+        )}
 
         {activeTab === "jobs" && (
           <JobsHub
