@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { createSeedDatabase } from "./seed";
@@ -13,8 +14,12 @@ import type {
   UserRole,
 } from "./types";
 
-const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), "broker-hub-data")
+  : path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "broker-db.json");
+
+let memoryFallback: BrokerDatabase | null = null;
 
 let writeQueue: Promise<void> = Promise.resolve();
 
@@ -28,8 +33,11 @@ function withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 async function ensureDbFile(): Promise<BrokerDatabase> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
+  if (memoryFallback) {
+    return memoryFallback;
+  }
   try {
+    await fs.mkdir(DATA_DIR, { recursive: true });
     const raw = await fs.readFile(DB_PATH, "utf-8");
     const parsed = JSON.parse(raw) as BrokerDatabase;
     if (!Array.isArray(parsed.listings) || !Array.isArray(parsed.deals)) {
@@ -38,16 +46,29 @@ async function ensureDbFile(): Promise<BrokerDatabase> {
     return parsed;
   } catch {
     const seeded = createSeedDatabase();
-    await fs.writeFile(DB_PATH, JSON.stringify(seeded, null, 2), "utf-8");
+    try {
+      await fs.mkdir(DATA_DIR, { recursive: true });
+      await fs.writeFile(DB_PATH, JSON.stringify(seeded, null, 2), "utf-8");
+    } catch {
+      memoryFallback = seeded;
+    }
     return seeded;
   }
 }
 
 async function saveDb(db: BrokerDatabase): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${DB_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(db, null, 2), "utf-8");
-  await fs.rename(tempPath, DB_PATH);
+  if (memoryFallback) {
+    memoryFallback = db;
+    return;
+  }
+  try {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    const tempPath = `${DB_PATH}.${crypto.randomUUID()}.tmp`;
+    await fs.writeFile(tempPath, JSON.stringify(db, null, 2), "utf-8");
+    await fs.rename(tempPath, DB_PATH);
+  } catch {
+    memoryFallback = db;
+  }
 }
 
 export function calculateDealFinancials(
